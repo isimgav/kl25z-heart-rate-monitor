@@ -1,0 +1,10 @@
+# Keil / build artifacts
+Objects/
+Listings/
+RTE/
+*.o
+*.crf
+*.d
+
+# macOS
+.DS_Store
