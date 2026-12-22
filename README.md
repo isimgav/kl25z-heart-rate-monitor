@@ -1,60 +1,68 @@
-# Heart Rate Monitor (KL25Z / ARM Cortex-M0+)
+# Heart Rate Monitor
 
-An embedded heart rate monitor built for ENGR 355 (Embedded Systems) at Walla
-Walla University. It samples a heartbeat waveform with the ADC of an NXP
-MKL25Z128 (ARM Cortex-M0+), detects each beat, computes beats per minute, and
-shows the result live on an LCD. The firmware is in
-[`heart_rate_monitor.c`](heart_rate_monitor.c), and the full design write-up is
-in [`ENGR355_design_report.pdf`](ENGR355_design_report.pdf).
+A heart rate monitor that reads a heartbeat signal, detects each beat, and shows the
+beats per minute (BPM) live on an LCD. It runs on an NXP KL25Z board (ARM Cortex-M0+)
+and is written in C with no operating system underneath.
+
+I built it for ENGR 355, Embedded System Design, at Walla Walla University in
+Winter 2026.
+
+| Reading 120 BPM | The test signal, 2 beats per second |
+|:---:|:---:|
+| <img src="photos/bpm_on_lcd.jpg" width="260" alt="Board with an LCD showing 120 BPM and an ADC value of 1257"> | <img src="photos/test_signal.jpg" width="260" alt="Signal generator set to a 2 Hz heartbeat waveform"> |
+
+2 beats per second is 120 beats per minute, so the reading matches the signal.
+
+## What worked and what didn't
+
+- **The firmware worked.** I tested it on the KL25Z development board, with a signal
+  generator playing a heartbeat waveform. It has not been tested on a real person.
+- **My own circuit board didn't.** It was the first PCB I ever designed. The soldering
+  didn't go well, and I ran out of time to fix it, so I couldn't use it for the
+  project.
 
 ## How it works
 
 ```
-heartbeat signal -> OPA377 op-amp front end -> 12-bit ADC -> beat detection -> BPM -> LCD
+heartbeat signal -> ADC -> beat detection -> BPM -> LCD
 ```
 
-- **Analog front end** — an OPA377 op-amp conditions the low-amplitude
-  (millivolt) heartbeat signal up to a level the microcontroller's ADC can read,
-  with an RC network to reduce noise.
-- **Sampling** — the ADC runs at 12-bit resolution (0–4095) with a software
-  trigger, sampled inside the main loop.
-- **Timing** — the SysTick timer fires every 1 ms and increments a millisecond
-  counter, which is used to measure the interval between beats.
-- **Beat detection** — `detect_heartbeat()` uses a two-threshold arm/disarm
-  scheme: it registers a beat when the signal rises above the upper threshold,
-  then refuses to count again until the signal drops back below a lower
-  threshold. This rejects the double-counting you get from a single threshold.
-  BPM is computed from the beat-to-beat interval as `BPM = 60000 / beat_period_ms`.
-- **Display & UI** — an LCD shows the BPM (and the raw ADC value, for
-  debugging). Push buttons cycle through display modes, with a debounce delay so
-  one press registers once.
-- **DAC loopback** — the firmware can mirror samples out through the DAC to an
-  oscilloscope, which is how I checked the signal chain and tuned the detection
-  thresholds during bring-up.
+1. **Read the signal.** The ADC turns the voltage into a number from 0 to 4095.
+2. **Detect the beat.** When the number goes above an upper threshold, that counts as
+   a beat. The code won't count another one until the signal drops below a lower
+   threshold. This keeps it from counting the same heartbeat twice.
+3. **Calculate the BPM.** A timer counts every millisecond, so I know how long it has
+   been since the last beat: `BPM = 60000 / time between beats`.
+4. **Show it.** The LCD shows the BPM, with the raw ADC value under it. A push button
+   switches between the menu, the BPM screen and the credits.
 
-## Hardware status — what actually ran
+The PCB I designed also had an op-amp circuit (OPA377) to amplify a real heartbeat
+signal, which is only a few millivolts.
 
-I designed the analog front end and laid out a custom PCB for this project in
-KiCAD (my first board). The board didn't come together: the soldering didn't go
-well and I couldn't get a reliable assembled board in time, so I validated the
-**full firmware pipeline on the FRDM-KL25Z development board**, with a signal
-generator standing in for the heartbeat waveform. The ADC sampling, SysTick
-timing, two-threshold beat detection, BPM math, LCD output, and DAC debugging
-loop all work on the dev board; the custom PCB itself was not functional.
+## What I learned
 
-The honest takeaway from the project was a hardware lesson, not a software one —
-careful footprint choice, layout, and soldering technique matter as much as the
-firmware. The KiCAD schematic and a fuller discussion are in the design report.
+- **Show the raw numbers.** For a long time I couldn't get an accurate BPM because I
+  was guessing the thresholds. Once I put the ADC value on the LCD, I could see the
+  signal and pick thresholds that worked.
+- **Give yourself a sign of life.** I made the red LED blink whenever the clock was
+  running. If it was blinking, I knew the timer was fine and the problem was
+  somewhere else.
+- **Hardware needs as much care as code.** Good layout and soldering matter just as
+  much as the firmware.
+
+## What I'd improve
+
+- Use interrupts for the ADC and the button instead of checking them in a loop
+- Filter the signal to reduce noise
+- Fix the PCB and test it with a real heart rate sensor
 
 ## Files
 
 | File | What it is |
-|------|-----------|
-| `heart_rate_monitor.c` | The complete firmware (ADC, SysTick, beat detection, LCD, DAC, UI) |
-| `ENGR355_design_report.pdf` | Full design write-up: hardware, firmware, schematics, results |
-| `demo.jpeg` | The system running on the bench |
+|------|------------|
+| `heart_rate_monitor.c` | All of the firmware |
+| `ENGR355_design_report.pdf` | The full report, with the schematic |
+| `photos/` | The board running and the test signal |
 
-## Toolchain
-
-Written in C against the MKL25Z4 CMSIS headers (`MKL25Z4.h`), built in Keil
-µVision for the FRDM-KL25Z board.
+To build it, open the code in Keil µVision with the `MKL25Z4.h` headers and target the
+FRDM-KL25Z board.
